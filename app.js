@@ -20,14 +20,15 @@ function defaultState() {
       { id: uid(), name: 'Divers' },
     ],
     books: [],
-    prefs: { sort: 'perso', filter: 'all', view: 'grid' },
+    prefs: { sort: 'perso', filter: 'all', view: 'shelf', v2: true },
   };
 }
 
 let state;
 try { state = JSON.parse(localStorage.getItem(STORE_KEY)) || defaultState(); }
 catch { state = defaultState(); }
-state.prefs = { sort: 'perso', filter: 'all', view: 'grid', ...state.prefs };
+state.prefs = { sort: 'perso', filter: 'all', view: 'shelf', ...state.prefs };
+if (!state.prefs.v2) { state.prefs.view = 'shelf'; state.prefs.v2 = true; }
 
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
@@ -60,6 +61,15 @@ function sortedBooks(list) {
     a.order - b.order);
 }
 
+const SPINE_COLORS = ['#c9a48c', '#a7b59d', '#d8c29c', '#b4a5bf', '#9fb2bf', '#e0b6a6', '#c4b494', '#8fa08b', '#d3c7b6', '#b8978a', '#a9bfb6', '#e2cba5'];
+let justAdded = null; // livre qui vient d'être rangé : petite animation
+
+function hashOf(str) {
+  let h = 0;
+  for (const c of str || '') h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h;
+}
+
 function render() {
   const { filter, view, sort } = state.prefs;
   $$('#filters .chip').forEach(c => c.classList.toggle('active', c.dataset.filter === filter));
@@ -70,36 +80,54 @@ function render() {
   const total = state.books.length;
   $('#stats').textContent = total
     ? `${total} livre${total > 1 ? 's' : ''} · ${n('todo')} à commencer · ${n('reading')} en cours · ${n('done')} terminé${n('done') > 1 ? 's' : ''}`
-    : '';
-
-  const main = $('#shelves');
-  if (!total) {
-    main.innerHTML = `<div class="empty">Ta pile est vide pour l'instant.<small>Touche le + pour ajouter ton premier livre.</small></div>`;
-    return;
-  }
+    : 'Ta bibliothèque n’attend plus que ses livres.';
 
   const visible = state.books.filter(b => filter === 'all' || b.status === filter);
   const knownCats = new Set(state.categories.map(c => c.id));
   const cats = [...state.categories];
   if (visible.some(b => !knownCats.has(b.categoryId))) cats.push({ id: null, name: 'Sans étagère' });
 
-  main.innerHTML = cats.map(cat => {
+  $('#shelves').innerHTML = cats.map(cat => {
     const books = sortedBooks(visible.filter(b => cat.id ? b.categoryId === cat.id : !knownCats.has(b.categoryId)));
     if (!books.length && filter !== 'all') return '';
-    const body = !books.length
-      ? `<p class="empty-shelf">Rien ici pour l'instant.</p>`
-      : view === 'pile' ? pileHTML(books) : `<div class="grid">${books.map(bookHTML).join('')}</div>`;
+    let body;
+    if (view === 'pile') {
+      body = books.length ? pileHTML(books) : `<p class="empty-shelf">Rien ici pour l'instant.</p>`;
+    } else {
+      const items = books.map(view === 'grid' ? coverOnShelfHTML : spineHTML);
+      if (cat.id) items.push(`<div class="slot"><button class="add-slot" data-add-to="${cat.id}" aria-label="Ajouter un livre sur ${esc(cat.name)}">+</button></div>`);
+      body = `<div class="case ${view === 'grid' ? 'case-covers' : 'case-spines'}"><div class="case-inner">${items.join('')}</div></div>`;
+    }
     return `<section class="shelf">
-      <div class="shelf-head"><h2>${esc(cat.name)}</h2><span class="count">${books.length}</span></div>
+      <div class="shelf-head"><h2>${esc(cat.name)}</h2><span class="count">${books.length || ''}</span></div>
       ${body}</section>`;
   }).join('') || `<div class="empty">Aucun livre « ${STATUS_LABEL[filter].toLowerCase()} ».</div>`;
+  justAdded = null;
 }
 
-function bookHTML(b) {
-  return `<button class="book ${b.status === 'done' ? 'is-done' : ''}" data-id="${b.id}">
-    <div class="cover">${coverHTML(b)}<span class="badge ${b.status}" title="${STATUS_LABEL[b.status]}"></span></div>
-    <div class="meta"><div class="title">${esc(b.title)}</div><div class="author">${esc(b.author)}</div></div>
-  </button>`;
+/* Un livre debout, tranche visible */
+function spineHTML(b) {
+  const h = hashOf(b.id + b.title);
+  const wf = 26 + (h % 15) + Math.min(8, Math.floor((b.title || '').length / 6)); // largeur
+  const hf = (0.76 + ((h >> 4) % 19) / 100).toFixed(2);                          // hauteur relative
+  const color = SPINE_COLORS[(h >> 8) % SPINE_COLORS.length];
+  return `<div class="slot"><button class="vol st-${b.status} ${b.id === justAdded ? 'just-added' : ''}" data-id="${b.id}"
+      style="--wf:${wf};--hf:${hf};--c:${color}" title="${esc(b.title)}${b.author ? ' — ' + esc(b.author) : ''}">
+    ${b.status === 'reading' ? '<span class="ribbon"></span>' : ''}
+    <span class="vol-body">
+      <span class="bands"></span>
+      <span class="label">${esc(b.title)}</span>
+      ${b.status === 'done' ? '<span class="done-mark"></span>' : ''}
+    </span>
+  </button></div>`;
+}
+
+/* Un livre de face, posé sur l'étagère */
+function coverOnShelfHTML(b) {
+  return `<div class="slot"><button class="face st-${b.status} ${b.id === justAdded ? 'just-added' : ''}" data-id="${b.id}" title="${esc(b.title)}">
+    ${b.status === 'reading' ? '<span class="ribbon"></span>' : ''}
+    <span class="cover">${coverHTML(b)}<span class="badge ${b.status}"></span></span>
+  </button></div>`;
 }
 
 function pileHTML(books) {
@@ -455,9 +483,11 @@ $('#book-form').onsubmit = e => {
   };
   if (editing.isNew) {
     const maxOrder = Math.max(0, ...state.books.map(b => b.order || 0));
-    state.books.push({ id: uid(), isbn: editing.isbn || null, addedAt: Date.now(), order: maxOrder + 1, ...data });
+    const id = uid();
+    state.books.push({ id, isbn: editing.isbn || null, addedAt: Date.now(), order: maxOrder + 1, ...data });
+    justAdded = id;
     state.prefs.lastCategory = data.categoryId;
-    toast('Ajouté à ta pile ✨');
+    toast('Rangé dans ta bibliothèque ✨');
   } else {
     Object.assign(state.books.find(b => b.id === editing.id), data);
   }
@@ -487,6 +517,8 @@ $('#book-move').onclick = e => {
 };
 
 $('#shelves').onclick = e => {
+  const slot = e.target.closest('[data-add-to]');
+  if (slot) { state.prefs.lastCategory = slot.dataset.addTo; $('#btn-add').click(); return; }
   const el = e.target.closest('[data-id]'); if (!el) return;
   const b = state.books.find(x => x.id === el.dataset.id);
   if (b) openBook({ ...b });

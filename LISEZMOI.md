@@ -8,7 +8,7 @@ Petite appli web (aucun serveur, aucune inscription) pour ranger sa pile de livr
 - **Étagères** : menu `⋯` → créer, renommer, réordonner, supprimer.
 - **Statut** : à commencer / en cours / terminé (pastille sur la couverture).
 - **Tri** : mon ordre (boutons Avant/Après dans la fiche), titre, auteur, ajout récent.
-- **Vues** : couvertures ou « pile » façon tsundoku.
+- **Vues** : bibliothèque (livres debout sur des étagères en bois, qui se remplissent au fil des ajouts), couvertures sur étagères, ou « pile » façon tsundoku.
 - **Sauvegarde** : les données restent sur le téléphone (navigateur). Menu `⋯` → Exporter / Importer.
 
 ## Mettre en ligne (obligatoire pour la caméra : il faut du HTTPS)
