@@ -97,19 +97,14 @@ function render() {
     if (view === 'pile') {
       body = books.length ? pileHTML(books) : `<p class="empty-shelf">Rien ici pour l'instant.</p>`;
     } else {
-      const items = [];
-      books.forEach((b, i) => {
-        items.push(toItem(b));
-        if ((i + 1) % 6 === 0) items.push(decorSlot(INLINE_DECOR[((i + 1) / 6 - 1) % INLINE_DECOR.length]));
-      });
-      if (books.length < 6) items.push(decorSlot('succulent'));
-      if (filter === 'all') items.push(addSlot(''));
-      body = caseHTML(items, { full: true, covers: view === 'grid', top: true, floor: true });
+      // la grande bibliothèque en 3D
+      body = lib3dHTML(books, { covers: view === 'grid', withAdd: filter === 'all' });
     }
     $('#shelves').innerHTML = `<section class="shelf">
       <div class="shelf-head"><h2>Ma bibliothèque</h2><span class="count">${books.length || ''}</span></div>
       ${body}</section>`;
     justAdded = null;
+    lib3dAfterRender();
     return;
   }
 
@@ -149,6 +144,7 @@ function render() {
       ${body}</section>`;
   }).join('') || `<div class="empty">Aucun livre « ${STATUS_LABEL[filter].toLowerCase()} ».</div>`;
   justAdded = null;
+  lib3dAfterRender();
 }
 
 /* Le meuble : planches, et le décor autour (plantes, bougie…) */

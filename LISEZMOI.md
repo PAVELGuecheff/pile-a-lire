@@ -9,7 +9,7 @@ Petite appli web (aucun serveur, aucune inscription) pour ranger sa pile de livr
 - **Statut** : à commencer / en cours / terminé (pastille sur la couverture).
 - **Tri** : mon ordre (boutons Avant/Après dans la fiche), titre, auteur, ajout récent.
 - **Vues** : bibliothèque (livres debout sur des étagères en bois, qui se remplissent au fil des ajouts), couvertures sur étagères, ou « pile » façon tsundoku.
-- **Tout ensemble** : une seule grande bibliothèque sans les genres, qui se remplit rayon par rayon.
+- **Bibliothèque** : une seule grande bibliothèque en 3D, sans les genres, qui se remplit rayon par rayon. On la fait pivoter du doigt pour voir les couvertures.
 - **Prêté** : case à cocher dans la fiche du livre, avec le prénom de la personne ; le livre apparaît « en creux » sur l'étagère.
 - **Décor** : plantes, bougie et objets sur les étagères ; les tranches prennent la couleur de la couverture.
 - **Fiche d'un livre** : sur téléphone, la faire glisser vers le bas pour la fermer.
