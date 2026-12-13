@@ -116,6 +116,7 @@ function spineHTML(b) {
     ${b.status === 'reading' ? '<span class="ribbon"></span>' : ''}
     <span class="vol-body">
       <span class="bands"></span>
+      ${b.format === 'kindle' ? '<span class="kindle-mark" title="Kindle"></span>' : ''}
       <span class="label">${esc(b.title)}</span>
       ${b.status === 'done' ? '<span class="done-mark"></span>' : ''}
     </span>
@@ -126,7 +127,7 @@ function spineHTML(b) {
 function coverOnShelfHTML(b) {
   return `<div class="slot"><button class="face st-${b.status} ${b.id === justAdded ? 'just-added' : ''}" data-id="${b.id}" title="${esc(b.title)}">
     ${b.status === 'reading' ? '<span class="ribbon"></span>' : ''}
-    <span class="cover">${coverHTML(b)}<span class="badge ${b.status}"></span></span>
+    <span class="cover">${coverHTML(b)}<span class="badge ${b.status}"></span>${b.format === 'kindle' ? '<span class="kindle-tag">Kindle</span>' : ''}</span>
   </button></div>`;
 }
 
@@ -280,6 +281,7 @@ let scanner = null;
 let scanBusy = false;
 
 function switchTab(tab) {
+  state.prefs.addTab = tab; save();
   $$('#add-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   $$('#dlg-add [data-panel]').forEach(p => p.hidden = p.dataset.panel !== tab);
   if (tab === 'scan') startScanner(); else stopScanner();
@@ -290,7 +292,8 @@ function switchTab(tab) {
 $('#btn-add').onclick = () => {
   openDialog('#dlg-add');
   $('#scan-msg').textContent = '';
-  switchTab('scan');
+  $('#manual-msg').textContent = '';
+  switchTab(state.prefs.addTab || 'scan');
 };
 $('#add-tabs').onclick = e => { const b = e.target.closest('button'); if (b) switchTab(b.dataset.tab); };
 $('#dlg-add').addEventListener('close', stopScanner);
@@ -380,7 +383,13 @@ $('#search-form').onsubmit = async e => {
     seen.add(k); return true;
   });
   results.forEach(r => { if (r.isbn) r.covers.push(olCover(r.isbn)); });
-  msg.textContent = results.length ? '' : 'Rien trouvé… essaie autrement, ou ajoute-le à la main.';
+  msg.innerHTML = (results.length ? '' : 'Rien trouvé… ')
+    + `<a href="#" id="to-manual">${results.length ? 'Pas dans la liste ? ' : ''}L’écrire moi-même →</a>`;
+  $('#to-manual').onclick = ev => {
+    ev.preventDefault();
+    $('#manual-form [name=title]').value = q;
+    switchTab('manual');
+  };
   ul.innerHTML = results.map((r, i) => `<li data-i="${i}">
       <div class="mini">${r.covers[0] ? `<img src="${esc(r.covers[0])}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>
       <div><div class="t">${esc(r.title)}</div><div class="a">${esc(r.author)}</div></div></li>`).join('');
@@ -419,12 +428,44 @@ $('#manual-photo').onchange = async e => {
   manualPhoto = await resizeImage(f);
   $('#manual-preview').innerHTML = `<img src="${manualPhoto}" alt="">`;
 };
-$('#manual-form').onsubmit = e => {
+let manualFormat = 'paper';
+$('#manual-format').onclick = e => {
+  const b = e.target.closest('[data-format]'); if (!b) return;
+  manualFormat = b.dataset.format;
+  $$('#manual-format button').forEach(x => x.classList.toggle('active', x === b));
+};
+
+// cherche une couverture à partir du titre (et de l'auteur s'il est donné)
+async function findCover(title, author, isbn) {
+  const settle = p => p.then(r => r || [], () => []);
+  const q = `intitle:${title}` + (author ? ` inauthor:${author}` : '');
+  const cql = `bib.title all "${title.replace(/"/g, '')}"` + (author ? ` and bib.author all "${author.replace(/"/g, '')}"` : '');
+  const [g, b] = await Promise.all([settle(googleSearch(q, 3)), settle(bnfSearch(cql, 3))]);
+  const urls = [];
+  if (isbn) urls.push(olCover(isbn));
+  [...g, ...b].forEach(r => { urls.push(...r.covers); if (r.isbn) urls.push(olCover(r.isbn)); });
+  return firstWorkingImage(urls.slice(0, 8));
+}
+
+$('#manual-form').onsubmit = async e => {
   e.preventDefault();
-  const f = new FormData(e.target);
-  const book = { title: f.get('title').trim(), author: f.get('author').trim(), isbn: cleanIsbn(f.get('isbn')), cover: manualPhoto, isNew: true };
-  e.target.reset(); manualPhoto = null;
-  $('#manual-preview').innerHTML = '<span>📷<br>Photo de la couverture</span>';
+  const form = e.target;
+  const f = new FormData(form);
+  const book = {
+    title: f.get('title').trim(), author: f.get('author').trim(), isbn: cleanIsbn(f.get('isbn')),
+    cover: manualPhoto, format: manualFormat, isNew: true,
+  };
+  if (!book.title) return;
+  if (!book.cover) {
+    $('#manual-submit').disabled = true;
+    $('#manual-msg').textContent = 'Je cherche la couverture…';
+    book.cover = await findCover(book.title, book.author, book.isbn);
+    $('#manual-submit').disabled = false;
+    $('#manual-msg').textContent = '';
+  }
+  form.reset(); manualPhoto = null;
+  $('#manual-preview').innerHTML = '<span>📷<br>Photo ou capture<br>de la couverture</span>';
+  form.querySelector('details').open = false;
   $('#dlg-add').close();
   openBook(book);
 };
@@ -437,6 +478,7 @@ function openBook(book) {
   const lastCat = state.prefs.lastCategory;
   editing = {
     status: 'todo',
+    format: 'paper',
     categoryId: state.categories.some(c => c.id === lastCat) ? lastCat : (state.categories[0] || {}).id,
     ...book,
   };
@@ -454,6 +496,7 @@ function openBook(book) {
 function renderBookForm() {
   $('#book-cover').innerHTML = `<div class="cover">${coverHTML({ ...editing, title: $("#book-form").elements.title.value || editing.title })}</div>`;
   $$('#book-status button').forEach(b => b.classList.toggle('active', b.dataset.status === editing.status));
+  $$('#book-format button').forEach(b => b.classList.toggle('active', b.dataset.format === (editing.format || 'paper')));
   $('#book-cats').innerHTML = state.categories.map(c =>
     `<button type="button" class="chip ${c.id === editing.categoryId ? 'active' : ''}" data-cat="${c.id}">${esc(c.name)}</button>`).join('')
     || '<span class="hint">Crée d’abord une étagère dans le menu ⋯</span>';
@@ -462,6 +505,10 @@ function renderBookForm() {
 $('#book-status').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   editing.status = b.dataset.status; renderBookForm();
+};
+$('#book-format').onclick = e => {
+  const b = e.target.closest('[data-format]'); if (!b) return;
+  editing.format = b.dataset.format; renderBookForm();
 };
 $('#book-cats').onclick = e => {
   const b = e.target.closest('[data-cat]'); if (!b) return;
@@ -480,6 +527,7 @@ $('#book-form').onsubmit = e => {
   const data = {
     title: form.elements.title.value.trim(), author: form.elements.author.value.trim(),
     status: editing.status, categoryId: editing.categoryId, cover: editing.cover || null,
+    format: editing.format || 'paper',
   };
   if (editing.isNew) {
     const maxOrder = Math.max(0, ...state.books.map(b => b.order || 0));

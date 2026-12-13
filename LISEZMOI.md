@@ -3,7 +3,7 @@
 Petite appli web (aucun serveur, aucune inscription) pour ranger sa pile de livres à lire.
 
 - **Ajouter un livre** : bouton `+` → scanner le code-barres (ISBN) au dos du livre,
-  rechercher par titre/auteur, ou l'ajouter à la main avec une photo de la couverture.
+  chercher par titre/auteur, ou « Écrire le titre » (livres Kindle) : la couverture est trouvée automatiquement.
 - **Infos et couvertures** : catalogue de la BnF, puis Google Books et Open Library en secours.
 - **Étagères** : menu `⋯` → créer, renommer, réordonner, supprimer.
 - **Statut** : à commencer / en cours / terminé (pastille sur la couverture).

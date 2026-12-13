@@ -71,8 +71,8 @@
     </div>
     <div class="tabs" id="add-tabs">
       <button data-tab="scan" class="active">Scanner</button>
-      <button data-tab="search">Rechercher</button>
-      <button data-tab="manual">À la main</button>
+      <button data-tab="search">Chercher</button>
+      <button data-tab="manual">Écrire le titre</button>
     </div>
 
     <section data-panel="scan">
@@ -95,18 +95,28 @@
     </section>
 
     <section data-panel="manual" hidden>
-      <p class="hint">Le livre est introuvable ? Prends la couverture en photo.</p>
+      <p class="hint">Pour un livre Kindle ou sans code-barres : écris juste le titre, je cherche la couverture toute seule.</p>
       <form id="manual-form" class="form">
-        <label class="photo-pick">
-          <input type="file" accept="image/*" capture="environment" id="manual-photo" hidden>
-          <div class="photo-preview" id="manual-preview"><span>📷<br>Photo de la couverture</span></div>
-        </label>
         <div class="fields">
-          <label>Titre<input name="title" required></label>
-          <label>Auteur·ice<input name="author"></label>
-          <label>ISBN (facultatif)<input name="isbn" inputmode="numeric"></label>
+          <label>Titre<input name="title" required autocomplete="off"></label>
+          <label>Auteur·ice <span class="opt">(facultatif, aide à trouver la couverture)</span><input name="author" autocomplete="off"></label>
         </div>
-        <button class="btn primary" type="submit">Continuer</button>
+        <div class="segmented small" id="manual-format">
+          <button type="button" data-format="paper" class="active">📖 Papier</button>
+          <button type="button" data-format="kindle">📱 Kindle</button>
+        </div>
+        <details class="more">
+          <summary>Ajouter une photo ou un ISBN</summary>
+          <div class="more-body">
+            <label class="photo-pick">
+              <input type="file" accept="image/*" id="manual-photo" hidden>
+              <div class="photo-preview" id="manual-preview"><span>📷<br>Photo ou capture<br>de la couverture</span></div>
+            </label>
+            <div class="fields"><label>ISBN<input name="isbn" inputmode="numeric"></label></div>
+          </div>
+        </details>
+        <button class="btn primary" type="submit" id="manual-submit">Continuer</button>
+        <p class="status-msg" id="manual-msg"></p>
       </form>
     </section>
   </dialog>
@@ -136,6 +146,14 @@
           <button type="button" data-status="todo"><span class="dot todo"></span>À commencer</button>
           <button type="button" data-status="reading"><span class="dot reading"></span>En cours</button>
           <button type="button" data-status="done"><span class="dot done"></span>Terminé</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="field-label">Format</span>
+        <div class="segmented small" id="book-format">
+          <button type="button" data-format="paper">📖 Papier</button>
+          <button type="button" data-format="kindle">📱 Kindle</button>
         </div>
       </div>
 
