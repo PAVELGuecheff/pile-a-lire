@@ -499,3 +499,85 @@ details.more summary::-webkit-details-marker { display: none; }
 /* les rayons se remplissent par le haut, comme une vraie bibliothèque */
 .case-inner { align-content: flex-start; }
 .controls-right { flex-wrap: wrap; }
+
+/* ---------- Vue couvertures : largeur d'un vrai livre ---------- */
+.face { width: calc((var(--row) - var(--plank) - 18px) * 2 / 3); }
+.face .cover { width: 100%; height: 100%; min-width: 0; }
+
+/* ---------- Sous-étagères ---------- */
+.row-break { flex-basis: 100%; height: 0; }
+.sub-label-slot { margin-right: 6px; }
+.sub-label {
+  display: inline-block; margin-bottom: 2px;
+  background: #fffaf1; border: 1px solid #e3d3bd; border-radius: 3px;
+  padding: 5px 9px; font-family: var(--serif); font-size: 12px; color: #6a5646;
+  box-shadow: 0 1px 3px rgba(80, 55, 30, .15);
+  transform: rotate(-3deg); transform-origin: bottom left;
+  white-space: nowrap;
+}
+.subcats { margin-top: 2px; align-items: center; }
+.sub-arrow { color: var(--muted); font-size: 16px; padding: 0 2px; }
+.chip.small { font-size: 13px; padding: 5px 11px; }
+.cat-list li.is-sub { padding-left: 14px; }
+.cat-list li.is-sub input { font-size: 15px; }
+.cat-form { display: flex; flex-direction: column; gap: 8px; }
+.cat-form select {
+  border: 1px solid var(--line); background: var(--bg); border-radius: 11px;
+  padding: 9px 10px; font-size: 15px; color: var(--ink);
+}
+
+/* ---------- Plus de réalisme : ombres, profondeur, décor ---------- */
+.case {
+  background:
+    repeating-linear-gradient(90deg, rgba(160, 120, 80, .035) 0 2px, transparent 2px 11px),
+    var(--wood-back);
+}
+.case-inner {
+  background:
+    repeating-linear-gradient(to bottom, rgba(110, 75, 40, .13) 0, rgba(110, 75, 40, 0) 26px, transparent var(--row)),
+    repeating-linear-gradient(to bottom,
+      transparent 0, transparent calc(var(--row) - var(--plank)),
+      var(--plank-top) calc(var(--row) - var(--plank)),
+      #e6d3b6 calc(var(--row) - var(--plank) + 2px),
+      var(--plank-top) calc(var(--row) - var(--plank) + 3px),
+      var(--plank-bottom) var(--row));
+}
+.vol-body { box-shadow: 0 1px 2px rgba(70, 45, 25, .28), 4px 0 7px -3px rgba(70, 45, 25, .3); }
+.face .cover { box-shadow: 0 1px 2px rgba(70, 45, 25, .25), 5px 2px 9px -3px rgba(70, 45, 25, .35); }
+
+.case-wrap { position: relative; }
+.case-wrap.has-top { margin-top: 92px; }
+.deco-top-left, .deco-top-right, .deco-ivy, .deco-floor { position: absolute; pointer-events: none; }
+.deco-top-left { left: 16px; bottom: calc(100% - 3px); }
+.deco-top-right { right: 10px; bottom: calc(100% - 4px); }
+.deco-ivy { right: -10px; top: -6px; z-index: 3; transform: scaleX(-1); }
+.deco-top-left svg, .deco-top-right svg, .deco-ivy svg, .deco-floor svg, .decor-slot svg { display: block; }
+.deco-floor { display: none; }
+@media (min-width: 900px) {
+  .case-wrap.has-floor { margin-right: 120px; }
+  .deco-floor { display: block; right: -132px; bottom: -6px; }
+}
+.decor-slot { padding-left: 6px; padding-right: 6px; }
+.decor-slot svg { filter: drop-shadow(3px 1px 3px rgba(70, 45, 25, .18)); }
+
+.flame { transform-origin: center bottom; transform-box: fill-box; animation: flicker 2.6s ease-in-out infinite; }
+.glow { animation: glow 2.6s ease-in-out infinite; }
+@keyframes flicker { 0%, 100% { transform: scale(1) rotate(0); } 30% { transform: scale(.94, 1.06) rotate(-2deg); } 60% { transform: scale(1.04, .96) rotate(2deg); } }
+@keyframes glow { 0%, 100% { opacity: .35; } 50% { opacity: .22; } }
+@media (prefers-reduced-motion: reduce) { .flame, .glow, .just-added { animation: none; } }
+
+/* filets de la tranche dans la deuxième couleur de la couverture */
+.vol .bands {
+  border-top: 3px solid var(--accent, rgba(255, 248, 235, .5));
+  border-bottom: 3px solid var(--accent, rgba(255, 248, 235, .5));
+  box-shadow: inset 0 3px 0 -1px rgba(255, 248, 235, .35), inset 0 -3px 0 -1px rgba(255, 248, 235, .35);
+}
+
+/* poignée : on peut faire glisser la fenêtre vers le bas pour la fermer */
+dialog.sheet { overscroll-behavior: contain; }
+.grabber { display: none; }
+@media (max-width: 600px) {
+  .grabber { display: block; width: 42px; height: 5px; border-radius: 3px; background: #ddd2c5; margin: -8px auto 12px; }
+}
+
+.icon-btn:focus:not(:focus-visible) { outline: none; }

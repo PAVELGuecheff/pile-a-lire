@@ -87,8 +87,8 @@ function render() {
 
   const visible = state.books.filter(b => filter === 'all' || b.status === filter);
   const knownCats = new Set(state.categories.map(c => c.id));
-  const cats = [...state.categories];
-  if (visible.some(b => !knownCats.has(b.categoryId))) cats.push({ id: null, name: 'Sans étagère' });
+  const toItem = view === 'grid' ? coverOnShelfHTML : spineHTML;
+  const addSlot = (id, name) => `<div class="slot"><button class="add-slot" data-add-to="${id}" aria-label="Ajouter un livre${name ? ' sur ' + esc(name) : ''}">+</button></div>`;
 
   // Une seule grande bibliothèque, sans les genres
   if (state.prefs.group === 'none') {
@@ -97,9 +97,14 @@ function render() {
     if (view === 'pile') {
       body = books.length ? pileHTML(books) : `<p class="empty-shelf">Rien ici pour l'instant.</p>`;
     } else {
-      const items = books.map(view === 'grid' ? coverOnShelfHTML : spineHTML);
-      if (filter === 'all') items.push(`<div class="slot"><button class="add-slot" data-add-to="" aria-label="Ajouter un livre">+</button></div>`);
-      body = `<div class="case case-full ${view === 'grid' ? 'case-covers' : 'case-spines'}"><div class="case-inner">${items.join('')}</div></div>`;
+      const items = [];
+      books.forEach((b, i) => {
+        items.push(toItem(b));
+        if ((i + 1) % 6 === 0) items.push(decorSlot(INLINE_DECOR[((i + 1) / 6 - 1) % INLINE_DECOR.length]));
+      });
+      if (books.length < 6) items.push(decorSlot('succulent'));
+      if (filter === 'all') items.push(addSlot(''));
+      body = caseHTML(items, { full: true, covers: view === 'grid', top: true, floor: true });
     }
     $('#shelves').innerHTML = `<section class="shelf">
       <div class="shelf-head"><h2>Ma bibliothèque</h2><span class="count">${books.length || ''}</span></div>
@@ -108,22 +113,65 @@ function render() {
     return;
   }
 
-  $('#shelves').innerHTML = cats.map(cat => {
-    const books = sortedBooks(visible.filter(b => cat.id ? b.categoryId === cat.id : !knownCats.has(b.categoryId)));
-    if (!books.length && filter !== 'all') return '';
+  // Une étagère (meuble) par genre, avec ses sous-étagères
+  const tops = topCategories();
+  if (visible.some(b => !knownCats.has(b.categoryId))) tops.push({ id: null, name: 'Sans étagère' });
+  let first = true;
+
+  $('#shelves').innerHTML = tops.map(cat => {
+    const subs = cat.id ? childrenOf(cat.id) : [];
+    const inCat = id => sortedBooks(visible.filter(b => id ? b.categoryId === id : !knownCats.has(b.categoryId)));
+    const direct = inCat(cat.id);
+    const groups = subs.map(s => ({ sub: s, books: inCat(s.id) }));
+    const count = direct.length + groups.reduce((t, g) => t + g.books.length, 0);
+    if (!count && filter !== 'all') return '';
+
     let body;
     if (view === 'pile') {
-      body = books.length ? pileHTML(books) : `<p class="empty-shelf">Rien ici pour l'instant.</p>`;
+      const all = [...direct, ...groups.flatMap(g => g.books)];
+      body = all.length ? pileHTML(all) : `<p class="empty-shelf">Rien ici pour l'instant.</p>`;
     } else {
-      const items = books.map(view === 'grid' ? coverOnShelfHTML : spineHTML);
-      if (cat.id) items.push(`<div class="slot"><button class="add-slot" data-add-to="${cat.id}" aria-label="Ajouter un livre sur ${esc(cat.name)}">+</button></div>`);
-      body = `<div class="case ${view === 'grid' ? 'case-covers' : 'case-spines'}"><div class="case-inner">${items.join('')}</div></div>`;
+      const items = direct.map(toItem);
+      if (cat.id && (!subs.length || direct.length)) items.push(addSlot(cat.id, cat.name));
+      groups.forEach(g => {
+        if (!g.books.length && filter !== 'all') return;
+        if (items.length) items.push('<div class="row-break"></div>');
+        items.push(`<div class="slot sub-label-slot"><span class="sub-label">${esc(g.sub.name)}</span></div>`);
+        items.push(...g.books.map(toItem));
+        items.push(addSlot(g.sub.id, g.sub.name));
+      });
+      items.push(decorSlot(INLINE_DECOR[hashOf(cat.id || 'x') % INLINE_DECOR.length]));
+      body = caseHTML(items, { covers: view === 'grid', top: first });
+      first = false;
     }
     return `<section class="shelf">
-      <div class="shelf-head"><h2>${esc(cat.name)}</h2><span class="count">${books.length || ''}</span></div>
+      <div class="shelf-head"><h2>${esc(cat.name)}</h2><span class="count">${count || ''}</span></div>
       ${body}</section>`;
   }).join('') || `<div class="empty">Aucun livre « ${STATUS_LABEL[filter].toLowerCase()} ».</div>`;
   justAdded = null;
+}
+
+/* Le meuble : planches, et le décor autour (plantes, bougie…) */
+function caseHTML(items, { full = false, covers = false, top = false, floor = false } = {}) {
+  return `<div class="case-wrap ${top ? 'has-top' : ''} ${floor ? 'has-floor' : ''}">
+    ${top ? `<div class="deco-top-left">${DECOR.topRight()}</div><div class="deco-top-right">${DECOR.pothos()}</div><div class="deco-ivy">${DECOR.ivy()}</div>` : ''}
+    <div class="case ${full ? 'case-full' : ''} ${covers ? 'case-covers' : 'case-spines'}"><div class="case-inner">${items.join('')}</div></div>
+    ${floor ? `<div class="deco-floor">${DECOR.floorPlant()}</div>` : ''}
+  </div>`;
+}
+
+/* Catégories : étagères et sous-étagères */
+const topCategories = () => state.categories.filter(c => !c.parentId || !state.categories.some(p => p.id === c.parentId));
+const childrenOf = id => state.categories.filter(c => c.parentId === id);
+const catById = id => state.categories.find(c => c.id === id);
+function topOf(id) {
+  const c = catById(id);
+  return c && c.parentId && catById(c.parentId) ? catById(c.parentId) : c;
+}
+function catPath(id) {
+  const c = catById(id); if (!c) return '';
+  const t = topOf(id);
+  return t && t !== c ? `${t.name} › ${c.name}` : c.name;
 }
 
 /* Un livre debout, tranche visible */
@@ -131,10 +179,11 @@ function spineHTML(b) {
   const h = hashOf(b.id + b.title);
   const wf = 26 + (h % 15) + Math.min(8, Math.floor((b.title || '').length / 6)); // largeur
   const hf = (0.76 + ((h >> 4) % 19) / 100).toFixed(2);                          // hauteur relative
-  const color = SPINE_COLORS[(h >> 8) % SPINE_COLORS.length];
+  const color = b.color || SPINE_COLORS[(h >> 8) % SPINE_COLORS.length];
+  const accent = b.accent ? `;--accent:${b.accent}` : '';
   const lentNote = b.lent ? ` · prêté${b.lentTo ? ' à ' + esc(b.lentTo) : ''}` : '';
   return `<div class="slot"><button class="vol st-${b.status} ${b.lent ? 'is-lent' : ''} ${b.id === justAdded ? 'just-added' : ''}" data-id="${b.id}"
-      style="--wf:${wf};--hf:${hf};--c:${color}" title="${esc(b.title)}${b.author ? ' — ' + esc(b.author) : ''}${lentNote}">
+      style="--wf:${wf};--hf:${hf};--c:${color}${accent}" title="${esc(b.title)}${b.author ? ' — ' + esc(b.author) : ''}${lentNote}">
     ${b.lent ? `<span class="lent-card">${esc(b.lentTo || 'prêté')}</span>` : ''}
     ${b.status === 'reading' ? '<span class="ribbon"></span>' : ''}
     <span class="vol-body">
@@ -236,6 +285,49 @@ async function googleSearch(q, max = 1) {
   });
 }
 
+/* Ancienne interface Google Books, appelée en JSONP : elle marche même quand
+   l'interface récente répond « quota dépassé » (fréquent sans clé). */
+function jsonp(url, ms = 8000) {
+  return new Promise((resolve, reject) => {
+    const cb = 'gb_' + uid();
+    const script = document.createElement('script');
+    const done = () => { clearTimeout(timer); delete window[cb]; if (script.parentNode) script.parentNode.removeChild(script); };
+    const timer = setTimeout(() => { done(); reject(new Error('timeout')); }, ms);
+    window[cb] = data => { done(); resolve(data); };
+    script.onerror = () => { done(); reject(new Error('jsonp')); };
+    script.src = `${url}&alt=json-in-script&callback=${cb}`;
+    document.head.appendChild(script);
+  });
+}
+
+async function googleFeedSearch(q, max = 1) {
+  const data = await jsonp(`https://www.google.com/books/feeds/volumes?max-results=${max}&q=${encodeURIComponent(q)}`);
+  return ((data.feed && data.feed.entry) || []).map(e => {
+    const ids = (e.dc$identifier || []).map(x => x.$t);
+    const isbn = ids.filter(x => x.startsWith('ISBN:')).map(x => cleanIsbn(x.slice(5))).find(Boolean) || null;
+    const thumb = (e.link || []).find(l => l.rel.endsWith('/thumbnail'));
+    const title = (e.title && e.title.$t) || (e.dc$title && e.dc$title[0].$t);
+    return {
+      title,
+      author: cleanAuthors((e.dc$creator || []).map(x => x.$t)),
+      isbn,
+      // la vignette Google en dernier recours (elle peut être « image non disponible »)
+      covers: [...(isbn ? [amazonCover(isbn)] : []), ...(thumb ? [thumb.href.replace('http://', 'https://').replace('zoom=5', 'zoom=1').replace('&edge=curl', '')] : [])],
+    };
+  }).filter(r => r.title);
+}
+
+// Couverture Amazon à partir de l'ISBN-10 (très complète pour les livres anglais)
+function isbn10(isbn13) {
+  if (!isbn13 || !isbn13.startsWith('978')) return null;
+  const core = isbn13.slice(3, 12);
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += (10 - i) * +core[i];
+  const k = (11 - (sum % 11)) % 11;
+  return core + (k === 10 ? 'X' : k);
+}
+const amazonCover = isbn => { const i = isbn10(isbn); return i ? `https://images-na.ssl-images-amazon.com/images/P/${i}.01.LZZZZZZZ.jpg` : null; };
+
 async function openLibraryIsbn(isbn) {
   const res = await withTimeout(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
   const d = (await res.json())[`ISBN:${isbn}`];
@@ -289,21 +381,103 @@ function firstWorkingImage(urls) {
 
 async function lookupIsbn(isbn) {
   const settle = p => p.then(r => r, () => null);
-  const [bnf, google, ol] = await Promise.all([
+  const [bnf, google, ol, feed] = await Promise.all([
     settle(bnfSearch(`bib.isbn adj "${isbn}"`, 1, 6000)).then(r => r && r[0]),
     settle(googleSearch(`isbn:${isbn}`)).then(r => r && r[0]),
     settle(openLibraryIsbn(isbn)),
+    settle(googleFeedSearch(`isbn:${isbn}`)).then(r => r && r[0]),
   ]);
-  const info = bnf || google || ol;
+  const info = bnf || google || ol || feed;
   if (!info) return null;
   const cover = await firstWorkingImage([
-    ...(bnf ? bnf.covers : []), ...(google ? google.covers : []), ...(ol ? ol.covers : []), olCover(isbn),
+    ...(bnf ? bnf.covers : []), ...(google ? google.covers : []), ...(ol ? ol.covers : []),
+    olCover(isbn), amazonCover(isbn), ...(feed ? feed.covers : []),
   ]);
+  const other = [google, ol, feed].filter(Boolean);
   return {
-    title: info.title || (google && google.title) || (ol && ol.title),
-    author: info.author || (google && google.author) || (ol && ol.author) || '',
+    title: info.title || (other.find(o => o.title) || {}).title,
+    author: info.author || (other.find(o => o.author) || {}).author || '',
     isbn, cover,
   };
+}
+
+/* ---------------- Couleur des tranches, prise sur la couverture ---------------- */
+
+function loadForCanvas(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    if (!url.startsWith('data:')) img.crossOrigin = 'anonymous';
+    const t = setTimeout(() => reject(new Error('timeout')), 8000);
+    img.onload = () => { clearTimeout(t); resolve(img); };
+    img.onerror = () => { clearTimeout(t); reject(new Error('img')); };
+    img.src = url;
+  });
+}
+
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min, s = l > .5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+// couleur adoucie pour rester dans l'ambiance (ni criarde, ni trop sombre)
+const soften = ([h, s, l], sMin, sMax, lMin, lMax) =>
+  `hsl(${Math.round(h)} ${Math.round(Math.min(sMax, Math.max(sMin, s)) * 100)}% ${Math.round(Math.min(lMax, Math.max(lMin, l)) * 100)}%)`;
+
+async function coverColors(url) {
+  let img;
+  try { img = await loadForCanvas(url); }
+  catch {
+    // certaines images (BnF, Google) ne se laissent pas lire : on passe par un relais d'images
+    img = await loadForCanvas(`https://images.weserv.nl/?w=80&url=${encodeURIComponent(url)}`);
+  }
+  const W = 24, H = 36;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, W, H);
+  const px = ctx.getImageData(0, 0, W, H).data;
+  const buckets = new Map();
+  for (let i = 0; i < px.length; i += 4) {
+    const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
+    const key = (r >> 5) << 6 | (g >> 5) << 3 | (b >> 5);
+    const e = buckets.get(key) || { n: 0, r: 0, g: 0, b: 0 };
+    e.n++; e.r += r; e.g += g; e.b += b;
+    buckets.set(key, e);
+  }
+  const ranked = [...buckets.values()].map(e => {
+    const rgb = [e.r / e.n, e.g / e.n, e.b / e.n];
+    const hsl = rgbToHsl(...rgb);
+    // les couleurs franches comptent plus que le blanc du papier ou le noir du texte
+    const weight = e.n * (0.35 + hsl[1]) * (hsl[2] > .93 || hsl[2] < .07 ? 0.3 : 1);
+    return { hsl, weight };
+  }).sort((a, b) => b.weight - a.weight);
+  if (!ranked.length) return null;
+  const main = ranked[0].hsl;
+  // une deuxième teinte bien différente, pour les filets de la tranche
+  const second = (ranked.find(x => Math.abs(x.hsl[0] - main[0]) > 40 || Math.abs(x.hsl[2] - main[2]) > .3) || ranked[0]).hsl;
+  return {
+    color: soften(main, .12, .42, .45, .78),
+    accent: soften(second, .1, .5, .3, .88),
+  };
+}
+
+// colore une à une les tranches qui n'ont pas encore leur couleur
+let painting = false;
+async function paintSpines() {
+  if (painting) return;
+  painting = true;
+  for (const b of state.books) {
+    if (!b.cover || b.color || b.colorFailed === b.cover) continue;
+    try {
+      const col = await coverColors(b.cover);
+      if (col) Object.assign(b, col);
+      else b.colorFailed = b.cover;
+    } catch { b.colorFailed = b.cover; }
+    save(); render();
+  }
+  painting = false;
 }
 
 /* ---------------- Dialogues ---------------- */
@@ -314,6 +488,42 @@ document.addEventListener('click', e => {
 });
 // fermer en touchant le fond
 $$('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
+
+// fermer en faisant glisser la fenêtre vers le bas (sur téléphone)
+$$('dialog.sheet').forEach(d => {
+  const grab = document.createElement('div');
+  grab.className = 'grabber';
+  d.prepend(grab);
+  let y0 = null, dy = 0, dragging = false;
+  d.addEventListener('touchstart', e => {
+    if (d.scrollTop > 0 || e.target.closest('input, select, textarea, .scanner')) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; dragging = false;
+  }, { passive: true });
+  d.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy > 8) {
+      dragging = true;
+      d.style.transition = 'none';
+      d.style.transform = `translateY(${dy - 8}px)`;
+    } else if (dragging) {
+      d.style.transform = '';
+    }
+  }, { passive: true });
+  const end = () => {
+    if (y0 === null) return;
+    d.style.transition = 'transform .22s ease';
+    if (dragging && dy > 90) {
+      d.style.transform = 'translateY(110%)';
+      setTimeout(() => { d.close(); d.style.transform = ''; d.style.transition = ''; }, 200);
+    } else {
+      d.style.transform = '';
+    }
+    y0 = null; dragging = false;
+  };
+  d.addEventListener('touchend', end);
+  d.addEventListener('touchcancel', end);
+});
 
 let toastTimer;
 function toast(msg) {
@@ -420,14 +630,15 @@ $('#search-form').onsubmit = async e => {
   msg.textContent = 'Recherche…'; ul.innerHTML = '';
   const words = q.replace(/"/g, '');
   const settle = p => p.then(r => r || [], () => []);
-  const [g, o, b] = await Promise.all([
+  const [g, f, o, b] = await Promise.all([
     settle(googleSearch(words, 12)),
+    settle(googleFeedSearch(words, 10)),
     settle(openLibrarySearch(words, 8)),
     settle(bnfSearch(`bib.title all "${words}" or bib.author all "${words}"`, 8)),
   ]);
   // fusion sans doublons (même ISBN)
   const seen = new Set();
-  const results = [...g, ...o, ...b].filter(r => {
+  const results = [...g, ...f, ...o, ...b].filter(r => {
     const k = r.isbn || r.title.toLowerCase();
     if (seen.has(k)) return false;
     seen.add(k); return true;
@@ -491,10 +702,10 @@ async function findCover(title, author, isbn) {
   const q = `intitle:${title}` + (author ? ` inauthor:${author}` : '');
   const cql = `bib.title all "${title.replace(/"/g, '')}"` + (author ? ` and bib.author all "${author.replace(/"/g, '')}"` : '');
   const olq = title + (author ? ' ' + author : '');
-  const [g, o, b] = await Promise.all([settle(googleSearch(q, 3)), settle(openLibrarySearch(olq, 3)), settle(bnfSearch(cql, 3, 6000))]);
+  const [g, f, o, b] = await Promise.all([settle(googleSearch(q, 3)), settle(googleFeedSearch(q, 3)), settle(openLibrarySearch(olq, 3)), settle(bnfSearch(cql, 3, 6000))]);
   const urls = [];
-  if (isbn) urls.push(olCover(isbn));
-  [...g, ...o, ...b].forEach(r => { urls.push(...r.covers); if (r.isbn) urls.push(olCover(r.isbn)); });
+  if (isbn) urls.push(olCover(isbn), amazonCover(isbn));
+  [...g, ...o, ...b, ...f].forEach(r => { urls.push(...r.covers); if (r.isbn) urls.push(olCover(r.isbn)); });
   return firstWorkingImage(urls.slice(0, 8));
 }
 
@@ -551,9 +762,15 @@ function renderBookForm() {
   $('#book-cover').innerHTML = `<div class="cover">${coverHTML({ ...editing, title: $("#book-form").elements.title.value || editing.title })}</div>`;
   $$('#book-status button').forEach(b => b.classList.toggle('active', b.dataset.status === editing.status));
   $$('#book-format button').forEach(b => b.classList.toggle('active', b.dataset.format === (editing.format || 'paper')));
-  $('#book-cats').innerHTML = state.categories.map(c =>
-    `<button type="button" class="chip ${c.id === editing.categoryId ? 'active' : ''}" data-cat="${c.id}">${esc(c.name)}</button>`).join('')
+  const top = topOf(editing.categoryId);
+  $('#book-cats').innerHTML = topCategories().map(c =>
+    `<button type="button" class="chip ${top && c.id === top.id ? 'active' : ''}" data-cat="${c.id}">${esc(c.name)}</button>`).join('')
     || '<span class="hint">Crée d’abord une étagère dans le menu ⋯</span>';
+  const subs = top ? childrenOf(top.id) : [];
+  $('#book-subcats').hidden = !subs.length;
+  $('#book-subcats').innerHTML = subs.length ? `<span class="sub-arrow">›</span>`
+    + `<button type="button" class="chip small ${editing.categoryId === top.id ? 'active' : ''}" data-cat="${top.id}">Aucune</button>`
+    + subs.map(c => `<button type="button" class="chip small ${c.id === editing.categoryId ? 'active' : ''}" data-cat="${c.id}">${esc(c.name)}</button>`).join('') : '';
 }
 
 $('#book-status').onclick = e => {
@@ -569,7 +786,7 @@ $('#book-lent').onchange = e => {
   $('#book-lent-to').hidden = !on;
   if (on) $('#book-lent-to').focus();
 };
-$('#book-cats').onclick = e => {
+$('#book-cats').onclick = $('#book-subcats').onclick = e => {
   const b = e.target.closest('[data-cat]'); if (!b) return;
   editing.categoryId = b.dataset.cat; renderBookForm();
 };
@@ -598,9 +815,12 @@ $('#book-form').onsubmit = e => {
     state.prefs.lastCategory = data.categoryId;
     toast('Rangé dans ta bibliothèque ✨');
   } else {
-    Object.assign(state.books.find(b => b.id === editing.id), data);
+    const book = state.books.find(b => b.id === editing.id);
+    if (book.cover !== data.cover) { delete book.color; delete book.accent; delete book.colorFailed; }
+    Object.assign(book, data);
   }
   save(); render();
+  paintSpines();
   $('#dlg-book').close();
 };
 
@@ -646,47 +866,72 @@ $('#sort').onchange = e => { state.prefs.sort = e.target.value; save(); render()
 /* ---------- Étagères ---------- */
 
 function renderCats() {
-  const last = state.categories.length - 1;
-  $('#cat-list').innerHTML = state.categories.map((c, i) => {
-    const n = state.books.filter(b => b.categoryId === c.id).length;
-    return `<li data-id="${c.id}">
+  const row = (c, isSub, i, n) => {
+    const count = state.books.filter(b => b.categoryId === c.id).length;
+    return `<li data-id="${c.id}" class="${isSub ? 'is-sub' : ''}">
+      ${isSub ? '<span class="sub-arrow">↳</span>' : ''}
       <input value="${esc(c.name)}" aria-label="Nom de l'étagère">
-      <span class="n">${n} livre${n > 1 ? 's' : ''}</span>
+      <span class="n">${count || ''}</span>
       <button class="icon-btn" data-act="up" ${i === 0 ? 'disabled' : ''} aria-label="Monter">↑</button>
-      <button class="icon-btn" data-act="down" ${i === last ? 'disabled' : ''} aria-label="Descendre">↓</button>
+      <button class="icon-btn" data-act="down" ${i === n - 1 ? 'disabled' : ''} aria-label="Descendre">↓</button>
       <button class="icon-btn" data-act="del" aria-label="Supprimer">✕</button>
     </li>`;
+  };
+  const tops = topCategories();
+  $('#cat-list').innerHTML = tops.map((t, i) => {
+    const kids = childrenOf(t.id);
+    return row(t, false, i, tops.length) + kids.map((k, j) => row(k, true, j, kids.length)).join('');
   }).join('');
+  $('#cat-parent').innerHTML = `<option value="">Nouvelle étagère</option>`
+    + tops.map(t => `<option value="${t.id}">Sous-étagère de « ${esc(t.name)} »</option>`).join('');
 }
 
 $('#btn-menu').onclick = () => { renderCats(); openDialog('#dlg-menu'); };
 
 $('#cat-list').addEventListener('change', e => {
   const li = e.target.closest('li');
-  const cat = state.categories.find(c => c.id === li.dataset.id);
+  const cat = catById(li.dataset.id);
   const name = e.target.value.trim();
-  if (name) { cat.name = name; save(); render(); } else e.target.value = cat.name;
+  if (name) { cat.name = name; save(); render(); renderCats(); } else e.target.value = cat.name;
 });
 $('#cat-list').onclick = e => {
   const btn = e.target.closest('[data-act]'); if (!btn) return;
-  const id = btn.closest('li').dataset.id;
-  const i = state.categories.findIndex(c => c.id === id);
+  const cat = catById(btn.closest('li').dataset.id);
   const cats = state.categories;
-  if (btn.dataset.act === 'up' && i > 0) [cats[i - 1], cats[i]] = [cats[i], cats[i - 1]];
-  if (btn.dataset.act === 'down' && i < cats.length - 1) [cats[i + 1], cats[i]] = [cats[i], cats[i + 1]];
+  const siblings = cat.parentId && catById(cat.parentId) ? childrenOf(cat.parentId) : topCategories();
+  const k = siblings.indexOf(cat);
+  const swapWith = btn.dataset.act === 'up' ? siblings[k - 1] : btn.dataset.act === 'down' ? siblings[k + 1] : null;
+  if (swapWith) {
+    const i = cats.indexOf(cat), j = cats.indexOf(swapWith);
+    [cats[i], cats[j]] = [cats[j], cats[i]];
+  }
   if (btn.dataset.act === 'del') {
-    const n = state.books.filter(b => b.categoryId === id).length;
-    if (n && !confirm(`Cette étagère contient ${n} livre(s). Ils iront dans « Sans étagère ». Continuer ?`)) return;
-    cats.splice(i, 1);
+    const ids = [cat.id, ...childrenOf(cat.id).map(c => c.id)];
+    const n = state.books.filter(b => ids.includes(b.categoryId)).length;
+    const kids = ids.length - 1;
+    const msg = (kids ? `Ses ${kids} sous-étagère(s) seront aussi supprimées. ` : '')
+      + (n ? `${n} livre(s) iront dans « ${cat.parentId ? catById(cat.parentId).name : 'Sans étagère'} ». ` : '');
+    if (msg && !confirm(msg + 'Continuer ?')) return;
+    if (cat.parentId && catById(cat.parentId)) {
+      state.books.forEach(b => { if (b.categoryId === cat.id) b.categoryId = cat.parentId; });
+    }
+    state.categories = cats.filter(c => !ids.includes(c.id));
   }
   save(); renderCats(); render();
 };
 $('#cat-form').onsubmit = e => {
   e.preventDefault();
   const name = $('#cat-input').value.trim(); if (!name) return;
-  state.categories.push({ id: uid(), name });
+  const parentId = $('#cat-parent').value || null;
+  const cat = { id: uid(), name };
+  if (parentId) cat.parentId = parentId;
+  // une sous-étagère se range juste après ses sœurs
+  const cats = state.categories;
+  const after = parentId ? [catById(parentId), ...childrenOf(parentId)].pop() : null;
+  if (after) cats.splice(cats.indexOf(after) + 1, 0, cat); else cats.push(cat);
   $('#cat-input').value = '';
   save(); renderCats(); render();
+  $('#cat-parent').value = parentId || '';
 };
 
 /* ---------- Sauvegarde ---------- */
@@ -713,3 +958,4 @@ $('#import-file').onchange = async e => {
 };
 
 render();
+paintSpines();

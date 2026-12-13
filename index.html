@@ -13,6 +13,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="style.css">
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script src="decor.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -164,6 +165,7 @@
       <div class="field">
         <span class="field-label">Étagère</span>
         <div class="chips wrap" id="book-cats"></div>
+        <div class="chips wrap subcats" id="book-subcats" hidden></div>
       </div>
 
       <div class="field lend">
@@ -196,11 +198,14 @@
       <h2>Mes étagères</h2>
       <button class="icon-btn close" data-close aria-label="Fermer">✕</button>
     </div>
-    <p class="hint">Crée, renomme et range tes étagères comme tu veux.</p>
+    <p class="hint">Crée, renomme et range tes étagères comme tu veux. Une étagère peut avoir des sous-étagères (ex. Romans › Policier).</p>
     <ul class="cat-list" id="cat-list"></ul>
-    <form id="cat-form" class="row">
-      <input id="cat-input" placeholder="Nouvelle étagère…" autocomplete="off">
-      <button class="btn" type="submit">Ajouter</button>
+    <form id="cat-form" class="cat-form">
+      <select id="cat-parent" aria-label="Où la ranger"></select>
+      <div class="row">
+        <input id="cat-input" placeholder="Nom : Policier, Aventure…" autocomplete="off">
+        <button class="btn" type="submit">Ajouter</button>
+      </div>
     </form>
 
     <h3>Sauvegarde</h3>
