@@ -449,3 +449,53 @@ details.more summary::-webkit-details-marker { display: none; }
   background: rgba(255, 251, 244, .92); color: var(--ink);
   font-size: 10px; padding: 2px 6px; border-radius: 99px;
 }
+
+/* ---------- Une seule grande bibliothèque ---------- */
+#group-toggle svg { fill: none; }
+#group-toggle.active svg { stroke: var(--paper); }
+.case-full {
+  border-width: 12px;
+  border-top-width: 18px;               /* corniche du meuble */
+  border-radius: 12px 12px 6px 6px;
+  position: relative;
+}
+/* au moins 4 rayons : les planches vides attendent les prochains livres */
+.case-full .case-inner { min-height: calc(var(--row) * 4); }
+.case-full::after { /* socle */
+  content: ""; display: block; height: 14px;
+  background: linear-gradient(var(--wood-frame), #d6c0a2);
+}
+
+/* ---------- Livre prêté ---------- */
+.check { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 15px; user-select: none; }
+.check input { position: absolute; opacity: 0; pointer-events: none; }
+.check .box {
+  width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--line); background: var(--bg);
+  display: grid; place-items: center; transition: all .15s;
+}
+.check input:checked + .box { background: var(--ink); border-color: var(--ink); }
+.check input:checked + .box::after { content: "✓"; color: var(--paper); font-size: 14px; line-height: 1; }
+.check input:focus-visible + .box { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Sur l'étagère, un livre prêté laisse sa place « en creux » avec une petite fiche de prêt */
+.vol.is-lent .vol-body { opacity: .35; filter: saturate(.4); outline: 1.5px dashed rgba(120, 90, 60, .45); outline-offset: -1.5px; }
+.lent-card {
+  position: absolute; z-index: 3; left: 50%; bottom: 22px;
+  transform: translateX(-50%) rotate(-90deg); transform-origin: center;
+  background: #fffdf7; color: #6a5646; border: 1px solid #e5d6c2;
+  font-size: 10px; line-height: 1; padding: 3px 6px; border-radius: 2px;
+  white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 1px 2px rgba(80, 55, 30, .15);
+}
+.face.is-lent .cover img, .face.is-lent .placeholder { opacity: .45; filter: saturate(.4); }
+.lent-tag {
+  position: absolute; left: 6px; right: 6px; top: 50%; transform: translateY(-50%); z-index: 2;
+  background: rgba(255, 251, 244, .95); color: #6a5646; text-align: center;
+  font-size: 11px; padding: 4px 6px; border-radius: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.spine.is-lent { opacity: .5; outline: 1.5px dashed rgba(120, 90, 60, .4); outline-offset: -1.5px; }
+
+/* les rayons se remplissent par le haut, comme une vraie bibliothèque */
+.case-inner { align-content: flex-start; }
+.controls-right { flex-wrap: wrap; }

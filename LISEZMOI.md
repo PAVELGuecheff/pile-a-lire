@@ -9,6 +9,8 @@ Petite appli web (aucun serveur, aucune inscription) pour ranger sa pile de livr
 - **Statut** : à commencer / en cours / terminé (pastille sur la couverture).
 - **Tri** : mon ordre (boutons Avant/Après dans la fiche), titre, auteur, ajout récent.
 - **Vues** : bibliothèque (livres debout sur des étagères en bois, qui se remplissent au fil des ajouts), couvertures sur étagères, ou « pile » façon tsundoku.
+- **Tout ensemble** : une seule grande bibliothèque sans les genres, qui se remplit rayon par rayon.
+- **Prêté** : case à cocher dans la fiche du livre, avec le prénom de la personne ; le livre apparaît « en creux » sur l'étagère.
 - **Sauvegarde** : les données restent sur le téléphone (navigateur). Menu `⋯` → Exporter / Importer.
 
 ## Mettre en ligne (obligatoire pour la caméra : il faut du HTTPS)

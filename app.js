@@ -75,17 +75,38 @@ function render() {
   $$('#filters .chip').forEach(c => c.classList.toggle('active', c.dataset.filter === filter));
   $$('#view-toggle button').forEach(c => c.classList.toggle('active', c.dataset.view === view));
   $('#sort').value = sort;
+  $('#group-toggle').classList.toggle('active', state.prefs.group === 'none');
 
   const n = st => state.books.filter(b => b.status === st).length;
   const total = state.books.length;
   $('#stats').textContent = total
     ? `${total} livre${total > 1 ? 's' : ''} · ${n('todo')} à commencer · ${n('reading')} en cours · ${n('done')} terminé${n('done') > 1 ? 's' : ''}`
     : 'Ta bibliothèque n’attend plus que ses livres.';
+  const lent = state.books.filter(b => b.lent).length;
+  if (lent) $('#stats').textContent += ` · ${lent} prêté${lent > 1 ? 's' : ''}`;
 
   const visible = state.books.filter(b => filter === 'all' || b.status === filter);
   const knownCats = new Set(state.categories.map(c => c.id));
   const cats = [...state.categories];
   if (visible.some(b => !knownCats.has(b.categoryId))) cats.push({ id: null, name: 'Sans étagère' });
+
+  // Une seule grande bibliothèque, sans les genres
+  if (state.prefs.group === 'none') {
+    const books = sortedBooks(visible);
+    let body;
+    if (view === 'pile') {
+      body = books.length ? pileHTML(books) : `<p class="empty-shelf">Rien ici pour l'instant.</p>`;
+    } else {
+      const items = books.map(view === 'grid' ? coverOnShelfHTML : spineHTML);
+      if (filter === 'all') items.push(`<div class="slot"><button class="add-slot" data-add-to="" aria-label="Ajouter un livre">+</button></div>`);
+      body = `<div class="case case-full ${view === 'grid' ? 'case-covers' : 'case-spines'}"><div class="case-inner">${items.join('')}</div></div>`;
+    }
+    $('#shelves').innerHTML = `<section class="shelf">
+      <div class="shelf-head"><h2>Ma bibliothèque</h2><span class="count">${books.length || ''}</span></div>
+      ${body}</section>`;
+    justAdded = null;
+    return;
+  }
 
   $('#shelves').innerHTML = cats.map(cat => {
     const books = sortedBooks(visible.filter(b => cat.id ? b.categoryId === cat.id : !knownCats.has(b.categoryId)));
@@ -111,8 +132,10 @@ function spineHTML(b) {
   const wf = 26 + (h % 15) + Math.min(8, Math.floor((b.title || '').length / 6)); // largeur
   const hf = (0.76 + ((h >> 4) % 19) / 100).toFixed(2);                          // hauteur relative
   const color = SPINE_COLORS[(h >> 8) % SPINE_COLORS.length];
-  return `<div class="slot"><button class="vol st-${b.status} ${b.id === justAdded ? 'just-added' : ''}" data-id="${b.id}"
-      style="--wf:${wf};--hf:${hf};--c:${color}" title="${esc(b.title)}${b.author ? ' — ' + esc(b.author) : ''}">
+  const lentNote = b.lent ? ` · prêté${b.lentTo ? ' à ' + esc(b.lentTo) : ''}` : '';
+  return `<div class="slot"><button class="vol st-${b.status} ${b.lent ? 'is-lent' : ''} ${b.id === justAdded ? 'just-added' : ''}" data-id="${b.id}"
+      style="--wf:${wf};--hf:${hf};--c:${color}" title="${esc(b.title)}${b.author ? ' — ' + esc(b.author) : ''}${lentNote}">
+    ${b.lent ? `<span class="lent-card">${esc(b.lentTo || 'prêté')}</span>` : ''}
     ${b.status === 'reading' ? '<span class="ribbon"></span>' : ''}
     <span class="vol-body">
       <span class="bands"></span>
@@ -125,9 +148,9 @@ function spineHTML(b) {
 
 /* Un livre de face, posé sur l'étagère */
 function coverOnShelfHTML(b) {
-  return `<div class="slot"><button class="face st-${b.status} ${b.id === justAdded ? 'just-added' : ''}" data-id="${b.id}" title="${esc(b.title)}">
+  return `<div class="slot"><button class="face st-${b.status} ${b.lent ? 'is-lent' : ''} ${b.id === justAdded ? 'just-added' : ''}" data-id="${b.id}" title="${esc(b.title)}">
     ${b.status === 'reading' ? '<span class="ribbon"></span>' : ''}
-    <span class="cover">${coverHTML(b)}<span class="badge ${b.status}"></span>${b.format === 'kindle' ? '<span class="kindle-tag">Kindle</span>' : ''}</span>
+    <span class="cover">${coverHTML(b)}<span class="badge ${b.status}"></span>${b.format === 'kindle' ? '<span class="kindle-tag">Kindle</span>' : ''}${b.lent ? `<span class="lent-tag">Prêté${b.lentTo ? ' à ' + esc(b.lentTo) : ''}</span>` : ''}</span>
   </button></div>`;
 }
 
@@ -138,10 +161,10 @@ function pileHTML(books) {
     const width = 62 + (h % 30);           // largeur variable : effet « pile »
     const height = 30 + (h % 4) * 4;
     const shift = (h % 7) - 3;
-    return `<button class="spine ${b.status === 'done' ? 'is-done' : ''}" data-id="${b.id}"
+    return `<button class="spine ${b.status === 'done' ? 'is-done' : ''} ${b.lent ? 'is-lent' : ''}" data-id="${b.id}"
       style="width:${width}%;height:${height}px;background:${pastel(b.title)};transform:translateX(${shift * 3}px)">
       <span class="t">${esc(b.title)}</span>
-      <span class="row"><span class="a">${esc(b.author)}</span><span class="dot ${b.status}"></span></span>
+      <span class="row"><span class="a">${b.lent ? '↗ ' + esc(b.lentTo || 'prêté') : esc(b.author)}</span><span class="dot ${b.status}"></span></span>
     </button>`;
   }).join('')}</div>`;
 }
@@ -177,10 +200,10 @@ function bnfTitle(raw) {
   return (raw || '').split(' / ')[0].replace(/\s*\[.*?\]\s*/g, ' ').replace(/\(\s*\)/g, '').replace(/\s+/g, ' ').trim();
 }
 
-async function bnfSearch(cql, max = 1) {
+async function bnfSearch(cql, max = 1, timeout = 9000) {
   const url = 'https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&recordSchema=dublincore'
     + `&maximumRecords=${max}&query=${encodeURIComponent(cql)}`;
-  const res = await withTimeout(url);
+  const res = await withTimeout(url, timeout);
   const xml = new DOMParser().parseFromString(await res.text(), 'application/xml');
   const DC = 'http://purl.org/dc/elements/1.1/';
   return [...xml.getElementsByTagNameNS('http://www.loc.gov/zing/srw/', 'record')].map(rec => {
@@ -216,8 +239,34 @@ async function googleSearch(q, max = 1) {
 async function openLibraryIsbn(isbn) {
   const res = await withTimeout(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
   const d = (await res.json())[`ISBN:${isbn}`];
-  return d ? { title: d.title, author: (d.authors || []).map(a => a.name).join(', '), isbn, covers: [] } : null;
+  return d ? { title: d.title, author: cleanAuthors((d.authors || []).map(a => a.name)), isbn,
+    covers: d.cover && d.cover.large ? [d.cover.large.replace('http://', 'https://')] : [] } : null;
 }
+
+// garde les noms écrits en alphabet latin quand il y en a (ex. « 川口俊和, Toshikazu Kawaguchi »)
+function cleanAuthors(names) {
+  const list = [...new Set((names || []).map(n => n && n.trim()).filter(Boolean))];
+  const latin = list.filter(n => /^[\p{Script=Latin}\s.'’\-]+$/u.test(n));
+  return (latin.length ? latin : list).slice(0, 3).join(', ');
+}
+
+async function openLibrarySearch(q, max = 8) {
+  const res = await withTimeout(`https://openlibrary.org/search.json?limit=${max}&fields=title,subtitle,author_name,isbn,cover_i&q=${encodeURIComponent(q)}`);
+  if (!res.ok) return [];
+  const data = await res.json();
+  return (data.docs || []).map(d => {
+    const isbn = (d.isbn || []).map(cleanIsbn).find(Boolean) || null;
+    return {
+      title: d.title,
+      author: cleanAuthors(d.author_name),
+      isbn,
+      covers: d.cover_i ? [`https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`] : [],
+    };
+  }).filter(r => r.title)
+    // les éditions en alphabet latin d'abord (anglais, français…)
+    .sort((a, b) => isLatin(b.title) - isLatin(a.title));
+}
+const isLatin = t => /^[\p{Script=Latin}\p{N}\p{P}\p{Zs}\p{S}]+$/u.test(t || '');
 
 const olCover = isbn => `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
 
@@ -240,19 +289,19 @@ function firstWorkingImage(urls) {
 
 async function lookupIsbn(isbn) {
   const settle = p => p.then(r => r, () => null);
-  const [bnf, google] = await Promise.all([
-    settle(bnfSearch(`bib.isbn adj "${isbn}"`)).then(r => r && r[0]),
+  const [bnf, google, ol] = await Promise.all([
+    settle(bnfSearch(`bib.isbn adj "${isbn}"`, 1, 6000)).then(r => r && r[0]),
     settle(googleSearch(`isbn:${isbn}`)).then(r => r && r[0]),
+    settle(openLibraryIsbn(isbn)),
   ]);
-  let info = bnf || google;
-  if (!info) info = await settle(openLibraryIsbn(isbn));
+  const info = bnf || google || ol;
   if (!info) return null;
   const cover = await firstWorkingImage([
-    ...(bnf ? bnf.covers : []), ...(google ? google.covers : []), olCover(isbn),
+    ...(bnf ? bnf.covers : []), ...(google ? google.covers : []), ...(ol ? ol.covers : []), olCover(isbn),
   ]);
   return {
-    title: info.title || (google && google.title),
-    author: info.author || (google && google.author) || '',
+    title: info.title || (google && google.title) || (ol && ol.title),
+    author: info.author || (google && google.author) || (ol && ol.author) || '',
     isbn, cover,
   };
 }
@@ -371,13 +420,14 @@ $('#search-form').onsubmit = async e => {
   msg.textContent = 'Recherche…'; ul.innerHTML = '';
   const words = q.replace(/"/g, '');
   const settle = p => p.then(r => r || [], () => []);
-  const [g, b] = await Promise.all([
+  const [g, o, b] = await Promise.all([
     settle(googleSearch(words, 12)),
+    settle(openLibrarySearch(words, 8)),
     settle(bnfSearch(`bib.title all "${words}" or bib.author all "${words}"`, 8)),
   ]);
   // fusion sans doublons (même ISBN)
   const seen = new Set();
-  const results = [...g, ...b].filter(r => {
+  const results = [...g, ...o, ...b].filter(r => {
     const k = r.isbn || r.title.toLowerCase();
     if (seen.has(k)) return false;
     seen.add(k); return true;
@@ -440,10 +490,11 @@ async function findCover(title, author, isbn) {
   const settle = p => p.then(r => r || [], () => []);
   const q = `intitle:${title}` + (author ? ` inauthor:${author}` : '');
   const cql = `bib.title all "${title.replace(/"/g, '')}"` + (author ? ` and bib.author all "${author.replace(/"/g, '')}"` : '');
-  const [g, b] = await Promise.all([settle(googleSearch(q, 3)), settle(bnfSearch(cql, 3))]);
+  const olq = title + (author ? ' ' + author : '');
+  const [g, o, b] = await Promise.all([settle(googleSearch(q, 3)), settle(openLibrarySearch(olq, 3)), settle(bnfSearch(cql, 3, 6000))]);
   const urls = [];
   if (isbn) urls.push(olCover(isbn));
-  [...g, ...b].forEach(r => { urls.push(...r.covers); if (r.isbn) urls.push(olCover(r.isbn)); });
+  [...g, ...o, ...b].forEach(r => { urls.push(...r.covers); if (r.isbn) urls.push(olCover(r.isbn)); });
   return firstWorkingImage(urls.slice(0, 8));
 }
 
@@ -485,6 +536,9 @@ function openBook(book) {
   const form = $('#book-form');
   form.elements.title.value = editing.title || '';
   form.elements.author.value = editing.author || '';
+  $('#book-lent').checked = !!editing.lent;
+  $('#book-lent-to').value = editing.lentTo || '';
+  $('#book-lent-to').hidden = !editing.lent;
   $('#book-dlg-title').textContent = editing.isNew ? 'Nouveau livre' : 'Le livre';
   $('#book-save').textContent = editing.isNew ? 'Ajouter à ma pile' : 'Enregistrer';
   $('#book-delete').hidden = !!editing.isNew;
@@ -510,6 +564,11 @@ $('#book-format').onclick = e => {
   const b = e.target.closest('[data-format]'); if (!b) return;
   editing.format = b.dataset.format; renderBookForm();
 };
+$('#book-lent').onchange = e => {
+  const on = e.target.checked;
+  $('#book-lent-to').hidden = !on;
+  if (on) $('#book-lent-to').focus();
+};
 $('#book-cats').onclick = e => {
   const b = e.target.closest('[data-cat]'); if (!b) return;
   editing.categoryId = b.dataset.cat; renderBookForm();
@@ -528,6 +587,8 @@ $('#book-form').onsubmit = e => {
     title: form.elements.title.value.trim(), author: form.elements.author.value.trim(),
     status: editing.status, categoryId: editing.categoryId, cover: editing.cover || null,
     format: editing.format || 'paper',
+    lent: $('#book-lent').checked,
+    lentTo: $('#book-lent').checked ? $('#book-lent-to').value.trim() : '',
   };
   if (editing.isNew) {
     const maxOrder = Math.max(0, ...state.books.map(b => b.order || 0));
@@ -553,7 +614,7 @@ $('#book-delete').onclick = () => {
 
 $('#book-move').onclick = e => {
   const btn = e.target.closest('[data-move]'); if (!btn) return;
-  const shelf = sortedBooks(state.books.filter(b => b.categoryId === editing.categoryId));
+  const shelf = sortedBooks(state.prefs.group === 'none' ? state.books : state.books.filter(b => b.categoryId === editing.categoryId));
   const i = shelf.findIndex(b => b.id === editing.id);
   const j = i + +btn.dataset.move;
   if (i < 0 || j < 0 || j >= shelf.length) return;
@@ -566,7 +627,7 @@ $('#book-move').onclick = e => {
 
 $('#shelves').onclick = e => {
   const slot = e.target.closest('[data-add-to]');
-  if (slot) { state.prefs.lastCategory = slot.dataset.addTo; $('#btn-add').click(); return; }
+  if (slot) { if (slot.dataset.addTo) state.prefs.lastCategory = slot.dataset.addTo; $('#btn-add').click(); return; }
   const el = e.target.closest('[data-id]'); if (!el) return;
   const b = state.books.find(x => x.id === el.dataset.id);
   if (b) openBook({ ...b });
@@ -576,6 +637,10 @@ $('#shelves').onclick = e => {
 
 $('#filters').onclick = e => { const b = e.target.closest('[data-filter]'); if (b) { state.prefs.filter = b.dataset.filter; save(); render(); } };
 $('#view-toggle').onclick = e => { const b = e.target.closest('[data-view]'); if (b) { state.prefs.view = b.dataset.view; save(); render(); } };
+$('#group-toggle').onclick = () => {
+  state.prefs.group = state.prefs.group === 'none' ? 'cats' : 'none';
+  save(); render();
+};
 $('#sort').onchange = e => { state.prefs.sort = e.target.value; save(); render(); };
 
 /* ---------- Étagères ---------- */
