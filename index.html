@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ma pile à lire</title>
+  <meta name="theme-color" content="#f6f1ea">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Pile à lire">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-row">
+      <h1>Ma pile à lire</h1>
+      <button class="icon-btn" id="btn-menu" aria-label="Réglages">
+        <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+      </button>
+    </div>
+    <p class="stats" id="stats"></p>
+
+    <div class="controls">
+      <div class="chips" id="filters" role="tablist">
+        <button data-filter="all" class="chip">Tous</button>
+        <button data-filter="todo" class="chip"><span class="dot todo"></span>À commencer</button>
+        <button data-filter="reading" class="chip"><span class="dot reading"></span>En cours</button>
+        <button data-filter="done" class="chip"><span class="dot done"></span>Terminés</button>
+      </div>
+      <div class="controls-right">
+        <label class="select">
+          <span>Trier</span>
+          <select id="sort">
+            <option value="perso">Mon ordre</option>
+            <option value="title">Titre</option>
+            <option value="author">Auteur</option>
+            <option value="recent">Ajout récent</option>
+          </select>
+        </label>
+        <div class="toggle" id="view-toggle">
+          <button data-view="grid" aria-label="Vue couvertures" title="Couvertures">
+            <svg viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="9" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          </button>
+          <button data-view="pile" aria-label="Vue pile" title="Pile">
+            <svg viewBox="0 0 24 24" width="18" height="18"><rect x="4" y="4" width="15" height="4" rx="1"/><rect x="3" y="10" width="17" height="4" rx="1"/><rect x="5" y="16" width="14" height="4" rx="1"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="shelves"></main>
+
+  <button class="fab" id="btn-add" aria-label="Ajouter un livre">
+    <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 5v14M5 12h14" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+
+  <!-- Ajouter un livre -->
+  <dialog id="dlg-add" class="sheet">
+    <div class="sheet-head">
+      <h2>Ajouter un livre</h2>
+      <button class="icon-btn close" data-close aria-label="Fermer">✕</button>
+    </div>
+    <div class="tabs" id="add-tabs">
+      <button data-tab="scan" class="active">Scanner</button>
+      <button data-tab="search">Rechercher</button>
+      <button data-tab="manual">À la main</button>
+    </div>
+
+    <section data-panel="scan">
+      <p class="hint">Vise le code-barres au dos du livre (l'ISBN).</p>
+      <div id="scanner" class="scanner"></div>
+      <form id="isbn-form" class="row">
+        <input id="isbn-input" inputmode="numeric" placeholder="ou tape l'ISBN : 978…" autocomplete="off">
+        <button class="btn" type="submit">Chercher</button>
+      </form>
+      <p class="status-msg" id="scan-msg"></p>
+    </section>
+
+    <section data-panel="search" hidden>
+      <form id="search-form" class="row">
+        <input id="search-input" placeholder="Titre, auteur…" autocomplete="off">
+        <button class="btn" type="submit">Chercher</button>
+      </form>
+      <p class="status-msg" id="search-msg"></p>
+      <ul class="results" id="search-results"></ul>
+    </section>
+
+    <section data-panel="manual" hidden>
+      <p class="hint">Le livre est introuvable ? Prends la couverture en photo.</p>
+      <form id="manual-form" class="form">
+        <label class="photo-pick">
+          <input type="file" accept="image/*" capture="environment" id="manual-photo" hidden>
+          <div class="photo-preview" id="manual-preview"><span>📷<br>Photo de la couverture</span></div>
+        </label>
+        <div class="fields">
+          <label>Titre<input name="title" required></label>
+          <label>Auteur·ice<input name="author"></label>
+          <label>ISBN (facultatif)<input name="isbn" inputmode="numeric"></label>
+        </div>
+        <button class="btn primary" type="submit">Continuer</button>
+      </form>
+    </section>
+  </dialog>
+
+  <!-- Fiche livre (confirmation d'ajout ou édition) -->
+  <dialog id="dlg-book" class="sheet">
+    <div class="sheet-head">
+      <h2 id="book-dlg-title">Le livre</h2>
+      <button class="icon-btn close" data-close aria-label="Fermer">✕</button>
+    </div>
+    <form id="book-form" class="book-form">
+      <div class="book-top">
+        <label class="cover-edit" title="Changer la couverture">
+          <input type="file" accept="image/*" capture="environment" id="book-photo" hidden>
+          <div id="book-cover"></div>
+          <span class="cover-edit-label">Changer</span>
+        </label>
+        <div class="fields">
+          <label>Titre<input name="title" required></label>
+          <label>Auteur·ice<input name="author"></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="field-label">Où en est-elle ?</span>
+        <div class="segmented" id="book-status">
+          <button type="button" data-status="todo"><span class="dot todo"></span>À commencer</button>
+          <button type="button" data-status="reading"><span class="dot reading"></span>En cours</button>
+          <button type="button" data-status="done"><span class="dot done"></span>Terminé</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="field-label">Étagère</span>
+        <div class="chips wrap" id="book-cats"></div>
+      </div>
+
+      <div class="field" id="book-move">
+        <span class="field-label">Place sur l'étagère</span>
+        <div class="row">
+          <button type="button" class="btn ghost" data-move="-1">← Avant</button>
+          <button type="button" class="btn ghost" data-move="1">Après →</button>
+        </div>
+      </div>
+
+      <div class="sheet-actions">
+        <button type="button" class="btn danger ghost" id="book-delete">Retirer</button>
+        <button type="submit" class="btn primary" id="book-save">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Réglages / étagères -->
+  <dialog id="dlg-menu" class="sheet">
+    <div class="sheet-head">
+      <h2>Mes étagères</h2>
+      <button class="icon-btn close" data-close aria-label="Fermer">✕</button>
+    </div>
+    <p class="hint">Crée, renomme et range tes étagères comme tu veux.</p>
+    <ul class="cat-list" id="cat-list"></ul>
+    <form id="cat-form" class="row">
+      <input id="cat-input" placeholder="Nouvelle étagère…" autocomplete="off">
+      <button class="btn" type="submit">Ajouter</button>
+    </form>
+
+    <h3>Sauvegarde</h3>
+    <p class="hint">Tes livres sont gardés sur cet appareil. Pense à exporter de temps en temps.</p>
+    <div class="row">
+      <button class="btn ghost" id="btn-export">Exporter</button>
+      <label class="btn ghost">Importer<input type="file" accept="application/json" id="import-file" hidden></label>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>

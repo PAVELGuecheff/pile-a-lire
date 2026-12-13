@@ -1,0 +1,28 @@
+# Ma pile à lire
+
+Petite appli web (aucun serveur, aucune inscription) pour ranger sa pile de livres à lire.
+
+- **Ajouter un livre** : bouton `+` → scanner le code-barres (ISBN) au dos du livre,
+  rechercher par titre/auteur, ou l'ajouter à la main avec une photo de la couverture.
+- **Infos et couvertures** : catalogue de la BnF, puis Google Books et Open Library en secours.
+- **Étagères** : menu `⋯` → créer, renommer, réordonner, supprimer.
+- **Statut** : à commencer / en cours / terminé (pastille sur la couverture).
+- **Tri** : mon ordre (boutons Avant/Après dans la fiche), titre, auteur, ajout récent.
+- **Vues** : couvertures ou « pile » façon tsundoku.
+- **Sauvegarde** : les données restent sur le téléphone (navigateur). Menu `⋯` → Exporter / Importer.
+
+## Mettre en ligne (obligatoire pour la caméra : il faut du HTTPS)
+
+Le plus simple : https://app.netlify.com/drop → glisser ce dossier → on obtient une adresse https.
+(Ou GitHub Pages.)
+
+Sur iPhone : ouvrir l'adresse dans Safari → Partager → « Sur l'écran d'accueil ».
+L'appli s'ouvre alors comme une vraie appli.
+
+⚠️ Les livres sont enregistrés dans le navigateur de l'appareil : penser à exporter de temps en temps.
+
+## Tester en local
+
+    python3 -m http.server 8765
+
+puis ouvrir http://localhost:8765
